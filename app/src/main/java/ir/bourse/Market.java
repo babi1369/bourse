@@ -1,14 +1,35 @@
 package ir.bourse;
 import org.json.*;
+import javax.net.ssl.*;
 import java.io.*;
 import java.net.*;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
 import java.util.*;
 
 class Market {
     static final String API = "https://cdn.tsetmc.com/api/";
+    static SSLSocketFactory factory;
+
+    /* گواهی ناقص سرور tsetmc را فقط برای همین سرور می‌پذیرد (داده‌ی عمومی، بدون رمز) */
+    static synchronized SSLSocketFactory factory() throws Exception {
+        if (factory == null) {
+            TrustManager[] tm = {new X509TrustManager() {
+                public void checkClientTrusted(X509Certificate[] c, String a) { }
+                public void checkServerTrusted(X509Certificate[] c, String a) { }
+                public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+            }};
+            SSLContext ctx = SSLContext.getInstance("TLS");
+            ctx.init(null, tm, new SecureRandom());
+            factory = ctx.getSocketFactory();
+        }
+        return factory;
+    }
 
     static JSONObject get(String path) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(API + path).openConnection();
+        HttpsURLConnection c = (HttpsURLConnection) new URL(API + path).openConnection();
+        c.setSSLSocketFactory(factory());
+        c.setHostnameVerifier((host, session) -> host.equals("cdn.tsetmc.com"));
         c.setRequestProperty("User-Agent", "Mozilla/5.0");
         c.setConnectTimeout(15000);
         c.setReadTimeout(20000);
@@ -41,14 +62,12 @@ class Market {
         }
         if (d.size() < 60) return null;
         double[] r = new double[60];
-        double[] idx = new double[60]; // قیمت تعدیل‌شده، قدیمی به جدید
         double level = 1, sum = 0, var = 0, gain = 0, loss = 0, ma20 = 0, ma60 = 0;
         for (int i = 0; i < 60; i++) {
             JSONObject o = d.get(59 - i);
             double y = o.optDouble("priceYesterday", 0);
             r[i] = y > 0 ? Math.log(o.getDouble("pClosing") / y) : 0;
             level *= Math.exp(r[i]);
-            idx[i] = level;
             sum += r[i];
             ma60 += level / 60;
             if (i >= 40) ma20 += level / 20;
