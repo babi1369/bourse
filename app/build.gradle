@@ -1,0 +1,6 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'ir.bourse'
+    compileSdk 34
+    defaultConfig { applicationId 'ir.bourse'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0' }
+}
